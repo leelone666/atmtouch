@@ -1,9 +1,9 @@
 Package: com.zjx.ioscontrol
-Name: ZXTouch
+Name: AtmTouch
 Version: 1.0.1
 Depends: mobilesubstrate | ellekit, firmware (>= 15.0)
 Architecture: iphoneos-arm64
-Description: ZXTouch Main Application (iOS 15-18)
+Description: AtmTouch Main Application (iOS 15-18)
 Maintainer: Jason Z
 Author: Jason Z
 Section: Utilities

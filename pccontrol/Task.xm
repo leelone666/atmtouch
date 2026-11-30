@@ -105,11 +105,45 @@ void processTask(UInt8 *buff, CFWriteStreamRef writeStreamRef)
         }
 
     }
-    else if (taskType == TASK_RUN_SHELL)
+else if (taskType == TASK_RUN_SHELL)
     {
         @autoreleasepool{
-            system2([[NSString stringWithFormat:@"%@ -c \"%s\"", jbroot(@"/bin/sh"), eventData] UTF8String], NULL, NULL);
-            notifyClient((UInt8*)"0\r\n", writeStreamRef);
+            if (!writeStreamRef) {
+                return;
+            }
+
+            // 1. 准备一个临时文件路径
+            NSString *tempPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"zxtouch_shell_out.txt"];
+            
+            // 2. 在原本的字符串拼接中加入重定向。注意使用单引号包裹路径防止空格问题
+            // 原始：%@ -c "%s"
+            // 修改后：%@ -c "%s > '%@' 2>&1"
+            NSString *cmd = [NSString stringWithFormat:@"%@ -c \"%s > '%@' 2>&1\"", jbroot(@"/bin/sh"), eventData, tempPath];
+            
+            // 3. 执行命令（和原版一模一样）
+            system2([cmd UTF8String], NULL, NULL);
+            
+            // 4. 读取重定向产生的临时文件
+            NSString *output = @"";
+            if ([[NSFileManager defaultManager] fileExistsAtPath:tempPath]) {
+                NSError *readErr = nil;
+                output = [NSString stringWithContentsOfFile:tempPath encoding:NSUTF8StringEncoding error:&readErr];
+                if (!output) output = @"";
+                // 读完后立刻删除
+                [[NSFileManager defaultManager] removeItemAtPath:tempPath error:nil];
+            }
+            
+            // 5. 协议处理：用 | 替换换行符，避免破坏 ZXTouch 的 \r\n 通信规则
+            output = [output stringByReplacingOccurrencesOfString:@"\r\n" withString:@"|"];
+            output = [output stringByReplacingOccurrencesOfString:@"\n" withString:@"|"];
+            output = [output stringByReplacingOccurrencesOfString:@"\r" withString:@"|"];
+            if ([output hasSuffix:@"|"]) {
+                output = [output substringToIndex:output.length - 1];
+            }
+
+            // 6. 统一返回格式为 0;;输出内容，方便 Python 端统一解析
+            // 因为原版的 system2 返回 void，我们这里不再纠结退出码，只要能读到内容就返回
+            notifyClient((UInt8*)[[NSString stringWithFormat:@"0;;%@\r\n", output] UTF8String], writeStreamRef);
         }
     }
     else if (taskType == TASK_TOUCH_RECORDING_START)

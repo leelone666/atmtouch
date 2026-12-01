@@ -336,7 +336,7 @@ else if (taskType == TASK_RUN_SHELL)
             }
         }
     }
-    else if (taskType == TASK_SCREENSHOT)
+         else if (taskType == TASK_SCREENSHOT)
     {
         @autoreleasepool {
             if (!writeStreamRef) {
@@ -345,6 +345,20 @@ else if (taskType == TASK_RUN_SHELL)
 
             CGImageRef screenshot = NULL;
             BOOL responseHeaderSent = NO;
+            
+            // --- 新增：解析自定义质量参数 ---
+            float compressionQuality = 0.85; // 默认值
+            if (eventData && strlen((char*)eventData) > 0) {
+                NSString *paramStr = [NSString stringWithUTF8String:(char*)eventData];
+                // 如果传过来的数据是一个数字，就将其作为质量
+                if (paramStr && paramStr.length > 0) {
+                    compressionQuality = [paramStr floatValue];
+                    // 安全限制，防止传入非法的值导致崩溃
+                    if (compressionQuality > 1.0) compressionQuality = 1.0;
+                    if (compressionQuality < 0.1) compressionQuality = 0.1; // 建议最低0.1，再低就没法看了
+                }
+            }
+            // -----------------------------
 
             @try {
                 screenshot = [Screen createScreenShotCGImageRef];
@@ -382,7 +396,10 @@ else if (taskType == TASK_RUN_SHELL)
                     image = orientedImage;
                 }
 
-                NSData *jpegData = image ? UIImageJPEGRepresentation(image, 0.85) : nil;
+                // --- 修改：使用动态解析的 compressionQuality ---
+                NSData *jpegData = image ? UIImageJPEGRepresentation(image, compressionQuality) : nil;
+                // ------------------------------------------------
+                
                 if (!jpegData || [jpegData length] == 0) {
                     notifyClient((UInt8 *)"-1;;Unable to encode screenshot as JPEG\r\n", writeStreamRef);
                     return;
@@ -417,6 +434,7 @@ else if (taskType == TASK_RUN_SHELL)
             }
         }
     }
+
     else if (taskType == TASK_UPDATE_CACHE)
     {
         @autoreleasepool{
